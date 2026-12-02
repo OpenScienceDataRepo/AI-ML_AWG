@@ -3,3 +3,8 @@ __pycache__/
 .DS_Store
 outputs/vignette_answer_key_DO_NOT_SHARE.csv
 outputs/*.html
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+pixi.lock
+pixi.toml

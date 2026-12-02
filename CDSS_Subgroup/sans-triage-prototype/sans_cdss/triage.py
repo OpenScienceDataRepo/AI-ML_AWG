@@ -4,7 +4,6 @@ from dataclasses import dataclass, field
 from .parameters import TRIAGE_THRESHOLDS
 
 TIER_NAMES = {0: "No SANS signs", 1: "Earliest indication", 2: "Clinically concerning", 3: "Acute functional impact"}
-
 DRAFT_ACTIONS = {
     0: "Continue routine schedule (FD30, FD90, R-30).",
     1: "Increase surveillance: add interim OCT; review trend at next exam; notify flight surgeon at routine conference.",
@@ -55,17 +54,18 @@ def triage(obs, fd30_dtrt=None, thr=None):
         R[2].append("Chorioretinal folds near the macula")
     if obs["gf_moderate"]:
         R[2].append("Moderate globe flattening")
-    # tier 1
-    if dtrt >= T("dtrt_earliest_um"):
+    # tier 1 (deduplicated against stricter Tier 2/3 counterparts)
+    if T("dtrt_earliest_um") <= dtrt < T("dtrt_concerning_um"):
         R[1].append(f"dTRT {dtrt:.0f} um >= {T('dtrt_earliest_um')} um")
-    if obs["folds_present"]:
+    if obs["folds_present"] and not obs["macular_folds"]:
         R[1].append("Chorioretinal folds present")
-    if obs["globe_flattening"]:
+    if obs["globe_flattening"] and not obs["gf_moderate"]:
         R[1].append("Globe flattening present")
-    if shift >= T("hyperopic_shift_D"):
+    if T("hyperopic_shift_D") <= shift < T("beyond_correction_D"):
         R[1].append(f"Hyperopic shift {shift:+.2f} D >= {T('hyperopic_shift_D'):+.2f} D")
 
     tier = max([t for t in (3, 2, 1) if R[t]], default=0)
+    reasons = R[3] + R[2] + R[1]
 
     # flags: warnings only, never change tier (Carter 2026)
     flags = []
@@ -76,24 +76,38 @@ def triage(obs, fd30_dtrt=None, thr=None):
         if fd30_dtrt > T("fd30_progression_um"):
             flags.append(f"Progression risk: FD30 dTRT {fd30_dtrt:.0f} um > {T('fd30_progression_um')} um "
                          "(Carter 2026: ~58% reach >= 55 um by FD150)")
-        elif fd30_dtrt < T("dtrt_earliest_um"):
+        elif fd30_dtrt >= T("dtrt_earliest_um"):
+            flags.append(f"Moderate progression risk: FD30 dTRT {fd30_dtrt:.0f} um in 20-{T('fd30_progression_um')} um "
+                         "(Carter 2026: ~34% reach >= 55 um by FD150)")
+        else:
             flags.append(f"Low progression risk: FD30 dTRT < {T('dtrt_earliest_um')} um (Carter 2026: ~2% reach >= 55 um)")
-    if obs.get("reports_blurred_vision") and tier == 0:
-        flags.append("Astronaut reports blurred vision without objective SANS signs: check refraction / other causes")
 
-    return TriageResult(tier, TIER_NAMES[tier], R.get(tier, []), flags, DRAFT_ACTIONS[tier])
+    if dtrt >= T("dtrt_concerning_um") and obs.get("vf_tested") is False:
+        flags.append("Visual field testing not yet performed despite concerning dTRT: schedule perimetry")
+
+    if obs.get("reports_blurred_vision") and tier <= 1 and shift < T("hyperopic_shift_D"):
+        flags.append("Astronaut reports blurred vision without significant hyperopic shift: check refraction / other causes")
+
+    return TriageResult(tier, TIER_NAMES[tier], reasons, flags, DRAFT_ACTIONS[tier])
 
 
 def triage_sessions(sessions, thr=None):
-    # triage every exam; carries each astronaut's FD30 dTRT forward for the flag
+    # triage every exam; carries each astronaut's canonical FD30 dTRT forward for the flag
     import pandas as pd
     thr = thr or thresholds()
     out = sessions.sort_values(["astronaut_id", "flight_day"]).copy()
     lo, hi = thr["fd30_window_days"]
-    fd30 = out[out.flight_day.between(lo, hi)].groupby("astronaut_id")["dtrt_obs"].first()
+    in_win = out[out.flight_day.between(lo, hi)].copy()
+    in_win["_dist30"] = (in_win["flight_day"] - 30).abs()
+    fd30_rows = in_win.sort_values(["astronaut_id", "_dist30", "flight_day"]).groupby("astronaut_id").first()
+    fd30_val = fd30_rows["dtrt_obs"].to_dict()
+    fd30_day = fd30_rows["flight_day"].to_dict()
     res = []
     for _, row in out.iterrows():
-        r = triage(row, fd30.get(row["astronaut_id"]) if row["flight_day"] > hi else None, thr)
+        aid = row["astronaut_id"]
+        c_day = fd30_day.get(aid)
+        ref_dtrt = fd30_val.get(aid) if (c_day is not None and row["flight_day"] >= c_day) else None
+        r = triage(row, ref_dtrt, thr)
         res.append((r.tier, r.tier_name, "; ".join(r.reasons), "; ".join(r.flags)))
     out[["tier", "tier_name", "reasons", "flags"]] = pd.DataFrame(res, index=out.index)
     return out

@@ -9,18 +9,23 @@ from .parameters import value as P
 
 DENSE_SCHEDULE = (10, 30, 60, 90, 120, 150)   # Macias 2020 exam windows
 
+SESSION_COLUMNS = [
+    "astronaut_id", "flight_day", "dtrt_true", "dtrt_obs", "frisen_ge1",
+    "folds_present", "macular_folds", "distorted_central_vision",
+    "globe_flattening", "gf_moderate", "refr_shift_D", "visual_field_loss",
+    "reports_blurred_vision", "iop_mmhg", "choroid_um",
+]
+
 
 def _gamma(mean, sd):
     return stats.gamma(a=(mean / sd) ** 2, scale=sd ** 2 / mean)
 
 
-def _sigmoid(x):
-    return 1.0 / (1.0 + np.exp(-np.clip(x, -30.0, 30.0)))
-
-
 def _continuous_risk(z_ode, dtrt_peak, p_ode, p_no_ode):
+    """Smoothly scale structural complication risk with continuous edema severity
+    while preserving published marginal prevalences in the ODE / non-ODE groups."""
     has_ode = dtrt_peak >= 20.0
-    severity_factor = _sigmoid(1.2 * (z_ode - 0.35))
+    severity_factor = 1.0 / (1.0 + np.exp(-1.2 * (z_ode - 0.35)))
     return np.where(
         has_ode,
         np.clip(p_ode * (0.55 + 0.89 * severity_factor), 0.01, 0.95),
@@ -52,16 +57,14 @@ def make_astronauts(n=1000, seed=0):
     rc, rg = P("rho_cup_ode"), P("rho_genetic_ode")
     z_ode = rc * z_cup + rg * z_gen + np.sqrt(1 - rc**2 - rg**2) * rng.standard_normal(n)
 
-    # plateau dTRT (um) with nonlinear large-cup buffer (Pardon 2022) and 0 um floor
-    raw_peak = P("dtrt_shift") + np.exp(P("dtrt_lognorm_mu") + P("dtrt_lognorm_sigma") * z_ode)
-    large_cup_gate = _sigmoid((cup_volume - P("cup_large_threshold_mm3")) / 0.025)
-    cup_multiplier = 1.0 - (1.0 - P("cup_large_attenuation")) * large_cup_gate
-    dtrt_peak = np.maximum(0.0, raw_peak * cup_multiplier)
-
+    # plateau dTRT (um) floored at dtrt_floor_um to avoid extreme negative drift without a 0.0 spike
+    dtrt_peak = np.maximum(
+        P("dtrt_floor_um"),
+        P("dtrt_shift") + np.exp(P("dtrt_lognorm_mu") + P("dtrt_lognorm_sigma") * z_ode),
+    )
     tau = P("dtrt_tau_days") * np.exp(rng.normal(0, P("dtrt_tau_logsd"), n))
-    slow_weight = P("dtrt_slow_weight") * _sigmoid(1.5 * z_ode)
 
-    # folds (continuous severity scaling anchored to Ferguson 2023)
+    # folds (continuous severity scaling anchored to reported prevalences)
     p_folds = _continuous_risk(z_ode, dtrt_peak, P("p_folds_if_ode"), P("p_folds_if_no_ode"))
     folds = rng.random(n) < p_folds
     folds_onset = np.where(folds, rng.uniform(P("folds_onset_min_day"), P("folds_onset_max_day"), n), np.inf)
@@ -69,7 +72,7 @@ def make_astronauts(n=1000, seed=0):
     macular_onset = np.where(macular, folds_onset + rng.uniform(0, P("macular_lag_max_days"), n), np.inf)
     distortion = macular & (rng.random(n) < P("p_distortion_given_macular"))
 
-    # globe flattening (continuous severity scaling anchored to Brunstetter 2023)
+    # globe flattening (continuous severity scaling anchored to reported prevalences)
     p_gf = _continuous_risk(z_ode, dtrt_peak, P("p_gf_if_ode"), P("p_gf_if_no_ode"))
     gf = rng.random(n) < p_gf
     gf_onset = np.where(gf, rng.uniform(P("gf_onset_min_day"), P("gf_onset_max_day"), n), np.inf)
@@ -90,7 +93,7 @@ def make_astronauts(n=1000, seed=0):
         astronaut_id=[f"SYN-{i:04d}" for i in range(n)],
         age=age, sex=sex, mission_days=mission_days, prior_flight=prior_flight,
         cup_volume_mm3=cup_volume.round(3), risk_alleles=risk_alleles,
-        dtrt_peak_true=dtrt_peak, tau_days=tau, slow_weight=slow_weight,
+        dtrt_peak_true=dtrt_peak, tau_days=tau,
         folds=folds, folds_onset=folds_onset, macular_folds=macular, macular_onset=macular_onset,
         distortion=distortion, globe_flattening=gf, gf_onset=gf_onset, gf_moderate=gf_moderate,
         refr_shift_final=refr_final,
@@ -100,10 +103,7 @@ def make_astronauts(n=1000, seed=0):
 
 
 def true_dtrt(a, day):
-    w = float(a.get("slow_weight", 0.0))
-    fast = 1.0 - np.exp(-day / a["tau_days"])
-    slow = 1.0 - np.exp(-day / P("dtrt_tau_slow_days"))
-    return a["dtrt_peak_true"] * ((1.0 - w) * fast + w * slow)
+    return a["dtrt_peak_true"] * (1 - np.exp(-day / a["tau_days"]))
 
 
 def session_days(mission_days, schedule="dense"):
@@ -114,30 +114,22 @@ def session_days(mission_days, schedule="dense"):
 
 def _observe(a, day, rng):
     t = true_dtrt(a, day)
-    dtrt_obs = round(t + rng.normal(0, P("oct_noise_sd_um")), 1)
     p_fr = P("p_frisen_given_dtrt55") if t >= 55 else P("p_frisen_given_dtrt20") if t >= 20 else P("p_frisen_given_low")
     refr = a["refr_shift_final"] * min(1.0, day / P("refr_ramp_days"))
     symptom = a["u_symptom"] < (P("p_symptom_if_shift") if refr >= 0.5 else P("p_symptom_base"))
-    reports_blur = bool(symptom and a["u_report"] < P("p_report"))
-    distorted = bool(a["distortion"] and day >= a["macular_onset"])
-    vf_loss = bool(t >= 100 and a["u_vf"] < P("p_vf_loss_if_dtrt100"))
-    r30_day = int(a["mission_days"]) - 30
-    vf_tested = bool(vf_loss or reports_blur or distorted or dtrt_obs >= 55.0 or int(day) in (90, r30_day))
-
     return dict(
         astronaut_id=a["astronaut_id"], flight_day=int(day),
         dtrt_true=round(t, 1),
-        dtrt_obs=dtrt_obs,
+        dtrt_obs=round(t + rng.normal(0, P("oct_noise_sd_um")), 1),
         frisen_ge1=bool(a["u_frisen"] < p_fr),
         folds_present=bool(day >= a["folds_onset"]),
         macular_folds=bool(day >= a["macular_onset"]),
-        distorted_central_vision=distorted,
+        distorted_central_vision=bool(a["distortion"] and day >= a["macular_onset"]),
         globe_flattening=bool(day >= a["gf_onset"]),
         gf_moderate=bool(a["gf_moderate"] and day >= a["gf_onset"]),
         refr_shift_D=round(refr + rng.normal(0, P("refr_noise_sd_D")), 2),
-        vf_tested=vf_tested,
-        visual_field_loss=vf_loss,
-        reports_blurred_vision=reports_blur,
+        visual_field_loss=bool(t >= 100 and a["u_vf"] < P("p_vf_loss_if_dtrt100")),
+        reports_blurred_vision=bool(symptom and a["u_report"] < P("p_report")),
         iop_mmhg=round(a["iop_pre"] + P("iop_inflight_delta") + rng.normal(0, P("iop_noise_sd_mmhg")), 1),
         choroid_um=round(a["choroid_pre"] + P("choroid_delta_mean") * (1 - np.exp(-day / P("choroid_tau_days"))) + rng.normal(0, P("choroid_noise_sd_um")), 1),
     )
@@ -145,7 +137,8 @@ def _observe(a, day, rng):
 
 def make_sessions(astronauts, schedule="dense", seed=1):
     rng = np.random.default_rng(seed)
-    return pd.DataFrame([_observe(a, d, rng) for _, a in astronauts.iterrows() for d in session_days(a["mission_days"], schedule)])
+    rows = [_observe(a, d, rng) for _, a in astronauts.iterrows() for d in session_days(a["mission_days"], schedule)]
+    return pd.DataFrame(rows, columns=SESSION_COLUMNS)
 
 
 def remeasure(astronauts, sessions, seed=99, include_grader_noise=True):
@@ -158,16 +151,13 @@ def remeasure(astronauts, sessions, seed=99, include_grader_noise=True):
         round(a.loc[i, "refr_shift_final"] * min(1.0, d / P("refr_ramp_days")) + rng.normal(0, P("refr_noise_sd_D")), 2)
         for i, d in zip(out["astronaut_id"], out["flight_day"])
     ]
-    if include_grader_noise:
+    if include_grader_noise and len(out) > 0:
         u_base = np.clip(out["astronaut_id"].map(a["u_frisen"]).to_numpy(), 1e-6, 1 - 1e-6)
         z_base = stats.norm.ppf(u_base)
         rho = 1.0 - P("frisen_kappa_flip_prob")
         z_retest = rho * z_base + np.sqrt(max(0.0, 1.0 - rho**2)) * rng.standard_normal(len(out))
         u_retest = stats.norm.cdf(z_retest)
-        p_fr = np.where(
-            out["dtrt_true"] >= 55,
-            P("p_frisen_given_dtrt55"),
-            np.where(out["dtrt_true"] >= 20, P("p_frisen_given_dtrt20"), P("p_frisen_given_low")),
-        )
+        p_fr = np.where(out["dtrt_true"] >= 55, P("p_frisen_given_dtrt55"),
+               np.where(out["dtrt_true"] >= 20, P("p_frisen_given_dtrt20"), P("p_frisen_given_low")))
         out["frisen_ge1"] = u_retest < p_fr
     return out

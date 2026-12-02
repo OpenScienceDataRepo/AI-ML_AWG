@@ -1,5 +1,6 @@
 # All numbers used. Format: name: (value, kind, source, note)
 # kind = reported (from paper) | derived (calculated from paper) | assumption (my choice, needs review)
+# Note: environmental telemetry (e.g., ambient pCO2) is deferred to v0.2 so every parameter here is active.
 
 PARAMS = {
     # cohort
@@ -10,26 +11,23 @@ PARAMS = {
     "mission_days_sd":   (45, "derived", "Carter 2026", "clipped 120-365"),
     "p_prior_flight":    (0.55, "reported", "Pardon 2022", "17/31"),
 
-    # optic cup (smaller cup -> more swelling; nonlinear protection >= 0.30 mm^3)
-    "cup_volume_mean":         (0.167, "reported", "Pardon 2022", "mm^3, range 0-0.841"),
-    "cup_volume_sd":           (0.184, "derived", "Pardon 2022", "SE 0.033 x sqrt(31)"),
-    "rho_cup_ode":             (-0.45, "assumption", "Pardon 2022", "direction from paper, strength mine"),
-    "cup_large_threshold_mm3": (0.30, "reported", "Pardon 2022", "0/31 crew >= 0.3 mm^3 developed > 19.4 um"),
-    "cup_large_attenuation":   (0.25, "assumption", "Pardon 2022", "structural buffer multiplier for large optic cups"),
+    # optic cup (smaller cup -> more swelling)
+    "cup_volume_mean":   (0.167, "reported", "Pardon 2022", "mm^3, range 0-0.841"),
+    "cup_volume_sd":     (0.184, "derived", "Pardon 2022", "SE 0.033 x sqrt(31)"),
+    "rho_cup_ode":       (-0.45, "assumption", "Pardon 2022", "direction from paper, strength mine"),
 
     # genetics
     "p_mtrr66_risk_allele":     (0.50, "assumption", "population estimate", "approx; verify in gnomAD"),
     "p_shmt1_1420_risk_allele": (0.65, "assumption", "population estimate", "approx; verify in gnomAD"),
     "rho_genetic_ode":          (0.20, "assumption", "Zwart 2019; Brunstetter 2024", "flight effect size unknown, kept small"),
 
-    # disc edema: peak dTRT = max(0, shift + LogNormal(mu, sigma)), solved for P(>=20)=0.64, P(>=55)=0.18
-    "dtrt_lognorm_mu":    (3.71, "derived", "Brunstetter 2023; Macias 2020", "calibrated with large-cup buffer"),
-    "dtrt_lognorm_sigma": (0.60, "derived", "Brunstetter 2023; Macias 2020", ""),
-    "dtrt_shift":         (-10.0, "assumption", "modelling choice", "floored at 0 um to prevent negative drift"),
-    "dtrt_tau_days":      (22.0, "assumption", "Macias 2020; Carter 2026", "fast fluid-shift rise time constant"),
+    # disc edema: peak dTRT = max(dtrt_floor_um, shift + LogNormal(mu, sigma)), solved for P(>=20)=0.64, P(>=55)=0.18
+    "dtrt_lognorm_mu":    (3.618, "derived", "Brunstetter 2023; Macias 2020", ""),
+    "dtrt_lognorm_sigma": (0.607, "derived", "Brunstetter 2023; Macias 2020", ""),
+    "dtrt_shift":         (-10.0, "assumption", "modelling choice", "allows ~0 change"),
+    "dtrt_floor_um":      (-2.5, "assumption", "Pardon 2022", "sub-clinical variation floor; avoids point-mass spike at 0"),
+    "dtrt_tau_days":      (25.0, "assumption", "Macias 2020; Carter 2026", "rise time constant"),
     "dtrt_tau_logsd":     (0.30, "assumption", "modelling choice", "person-to-person spread"),
-    "dtrt_slow_weight":   (0.35, "assumption", "Carter 2026", "max weight of slow late-flight progression component"),
-    "dtrt_tau_slow_days": (95.0, "assumption", "Carter 2026", "slow chronic remodeling time constant"),
     "oct_noise_sd_um":    (7.0, "derived", "Pardon 2022", "19.4 = 1.96*sqrt(2)*SD"),
 
     # published prevalences (for checking only, not used to generate)
@@ -39,13 +37,13 @@ PARAMS = {
     "target_prev_hyperopic": (0.14, "reported", "Brunstetter 2023", ">= +0.75 D"),
     "target_prev_ode55":     (0.18, "derived", "Macias 2020; Valencia 2023", "16-19% clinically relevant"),
 
-    # Frisen >= 1, by true dTRT (exam-level calibrated to ~17% per Valencia 2023)
-    "p_frisen_given_dtrt55":  (0.74, "assumption", "Valencia 2023", "tuned to ~17% of exams"),
-    "p_frisen_given_dtrt20":  (0.19, "assumption", "Valencia 2023", ""),
-    "p_frisen_given_low":     (0.025, "assumption", "Valencia 2023", ""),
-    "frisen_kappa_flip_prob": (0.08, "assumption", "Valencia 2023", "inter-grader retest copula noise"),
+    # Frisen >= 1, by true dTRT (calibrated to ~17% per-exam share per Valencia 2023)
+    "p_frisen_given_dtrt55":  (0.72, "assumption", "Valencia 2023", "calibrated to 17% per-exam share"),
+    "p_frisen_given_dtrt20":  (0.19, "assumption", "Valencia 2023", "calibrated to 17% per-exam share"),
+    "p_frisen_given_low":     (0.025, "assumption", "Valencia 2023", "low-edema baseline"),
+    "frisen_kappa_flip_prob": (0.08, "assumption", "Valencia 2023", "inter-grader / retest flip probability"),
 
-    # folds
+    # folds (continuous susceptibility scaling anchored to Ferguson 2023)
     "p_folds_if_ode":             (0.24, "reported", "Ferguson 2023", "10/42 eyes"),
     "p_folds_if_no_ode":          (0.05, "derived", "Ferguson 2023", "2/~30 eyes"),
     "folds_onset_min_day":        (30.0, "assumption", "Ferguson 2023", "earliest fold onset window"),
@@ -54,7 +52,7 @@ PARAMS = {
     "macular_lag_max_days":       (60.0, "assumption", "Ferguson 2023", "max delay from folds to macular involvement"),
     "p_distortion_given_macular": (0.15, "assumption", "none", "not reported; placeholder"),
 
-    # globe flattening
+    # globe flattening (continuous susceptibility scaling anchored to Brunstetter 2023)
     "p_gf_if_ode":      (0.34, "assumption", "Brunstetter 2023", "tuned to 26%"),
     "p_gf_if_no_ode":   (0.12, "assumption", "Brunstetter 2023", "tuned to 26%"),
     "gf_onset_min_day": (30.0, "assumption", "Macias 2020", "earliest globe flattening onset window"),
@@ -102,7 +100,9 @@ TRIAGE_THRESHOLDS = {
 
 
 def value(name):
-    return PARAMS[name][0] if name in PARAMS else TRIAGE_THRESHOLDS[name][0]
+    if name in PARAMS:
+        return PARAMS[name][0]
+    return TRIAGE_THRESHOLDS[name][0]
 
 
 def provenance_table():

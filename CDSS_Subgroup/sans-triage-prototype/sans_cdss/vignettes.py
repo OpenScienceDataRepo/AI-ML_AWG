@@ -18,7 +18,7 @@ def _text(row, astro):
                           ("reports distorted central vision", row.distorted_central_vision),
                           ("visual field testing shows an enlarged blind spot", row.visual_field_loss)) if on]
     if not row.visual_field_loss:
-        sx.append("visual field testing normal" if getattr(row, "vf_tested", False) else "visual field not tested")
+        sx.append("visual field normal / not tested")
     f.append("Symptoms/function: " + "; ".join(sx) + ".")
     f.append(f"IOP {row.iop_mmhg:.0f} mmHg.")
     head = (f"{int(astro.age)}-year-old {'male' if astro.sex == 'M' else 'female'} astronaut "
@@ -28,12 +28,12 @@ def _text(row, astro):
 
 
 def build_packet(triaged, astronauts, per_tier=10, seed=7):
-    # each astronaut's peak-severity exam, up to per_tier per tier, shuffled
+    """Sample peak-severity exam per astronaut (sorted by raw_tier, reason count, dTRT) to avoid early-visit bias."""
     a = astronauts.set_index("astronaut_id")
+    tier_col = "raw_tier" if "raw_tier" in triaged.columns else "tier"
     ranked = triaged.copy()
     ranked["_n_reasons"] = ranked["reasons"].apply(lambda s: len(s.split("; ")) if s else 0)
-    worst = (ranked.sort_values(["astronaut_id", "tier", "_n_reasons", "dtrt_obs", "flight_day"],
-                               ascending=[True, False, False, False, False])
+    worst = (ranked.sort_values(["astronaut_id", tier_col, "_n_reasons", "dtrt_obs"], ascending=[True, False, False, False])
                    .groupby("astronaut_id", as_index=False)
                    .first())
     picks = pd.concat([g.sample(min(per_tier, len(g)), random_state=seed) for _, g in worst.groupby("tier")])

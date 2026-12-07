@@ -24,7 +24,7 @@ sans_cdss/generator.py    synthetic astronauts and exams
 sans_cdss/triage.py       tier rules
 sans_cdss/evaluate.py     checks
 sans_cdss/vignettes.py    clinician packet
-docs/                     variable list, pipeline + tier diagram, limitations
+docs/                     variables, pipeline + tier diagram, limitations, references
 outputs/                  data, figures, provenance table
 ```
 
@@ -34,8 +34,33 @@ outputs/                  data, figures, provenance table
 * FD30 vs FD150 ΔTRT correlation 0.90 vs 0.89 published (Carter 2026, not tuned).
 * ~15% of exams change tier on re-measurement, mostly near 20 µm.
 
-**Main limitations:** small source cohorts, 23/55 parameters assumed, in-flight only, one eye. See `docs/PIPELINE.md`.
+**Sources and assumptions**
+* 55 parameters: 21 taken directly from papers, 11 calculated from them, 23 assumptions.
+* Every value, its source and kind: `sans_cdss/parameters.py` (also `outputs/parameter_provenance.csv`).
+* Full citations + DOIs (12 papers): `docs/REFERENCES.md`.
+* Least-supported assumptions (no published value; placeholders for clinician review):
+  share of moderate globe flattening (0.30), distorted vision given macular folds (0.15),
+  visual field loss once dTRT >= 100 um (0.25), "beyond correction" refraction limit (+1.75 D),
+  risk-allele frequencies (verify in gnomAD).
+* Dependencies: optic cup volume and risk alleles feed one disc-edema susceptibility score
+  through a Gaussian copula (`generator.make_astronauts`); other signs depend on edema status
+  through conditional probabilities.
 
-**Key sources:** Brunstetter 2023 (NASA HRP IWS); Gew 2026 (*Eye*); Carter 2026, Macias 2020, Pardon 2022, Ferguson 2023 (*JAMA Ophthalmol*); Valencia 2023; Greenwald 2021; Mader 2011; Zwart 2019; Brunstetter 2024.
+**Main limitations:** small source cohorts, in-flight only, one eye, assumed swelling trajectory
+(exponential rise). See `docs/PIPELINE.md`.
 
-Vishnu Avanthsa · code drafted with AI assistance, checked against the papers.
+**Coding conventions**
+* Python 3, PEP 8 style, checked with flake8 (79-character lines; config in `setup.cfg`).
+  Run `flake8 sans_cdss` before committing.
+* Google-style docstrings (Args / Returns) on every module, class and function.
+* Descriptive variable names (3+ characters); imports at the top of each file.
+* Literature-based numbers live in `parameters.py`. A few modelling constants (clipping ranges,
+  onset windows, small noise terms) are still inline in `generator.py`; moving them to
+  `parameters.py` is a to-do.
+* Units in names: `_um` (micrometres), `_D` (diopters), `_mmhg`, `_days`.
+* Seeded random generators: same seed gives identical output.
+* Truth vs measured kept separate (`dtrt_true` vs `dtrt_obs`).
+
+**Contact**
+Vishnu Avanthsa, Vishnu.avanthsa@rockets.utoledo.edu (or the CDSS subgroup forum).
+Author: Vishnu Avanthsa. AI-assisted review/readability edits; logic is the author's, parameters cited where applicable

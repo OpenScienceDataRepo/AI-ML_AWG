@@ -56,14 +56,20 @@ PARAMS = {
         "Zwart 2019; Brunstetter 2024",
         "flight effect size unknown, kept small",
     ),
-    # disc edema: peak dTRT = shift + LogNormal(mu, sigma),
-    # solved for P(>=20) = 0.64 and P(>=55) = 0.18
-    "dtrt_lognorm_mu": (3.618, "derived", "Brunstetter 2023; Macias 2020", ""),
-    "dtrt_lognorm_sigma": (
-        0.607,
+    # disc edema: plateau dTRT = shift + LogNormal(mu, sigma); mu and
+    # sigma solved so the worst in-flight dTRT gives P(>=20) = 0.64 and
+    # P(>=55) = 0.18, given the rise time below
+    "dtrt_lognorm_mu": (
+        3.647,
         "derived",
         "Brunstetter 2023; Macias 2020",
-        "",
+        "solved with tau = 35 d",
+    ),
+    "dtrt_lognorm_sigma": (
+        0.613,
+        "derived",
+        "Brunstetter 2023; Macias 2020",
+        "solved with tau = 35 d",
     ),
     "dtrt_shift": (
         -10.0,
@@ -72,10 +78,12 @@ PARAMS = {
         "allows ~0 change",
     ),
     "dtrt_tau_days": (
-        25.0,
-        "assumption",
-        "Macias 2020; Carter 2026",
-        "rise time constant",
+        35.0,
+        "derived",
+        "Carter 2026",
+        "rise time constant; chosen (5-day grid) to match 58% progression "
+        "from FD30 29-55 um; v0.2 and earlier used 25 d, which "
+        "underestimated late progression",
     ),
     "dtrt_tau_logsd": (
         0.30,

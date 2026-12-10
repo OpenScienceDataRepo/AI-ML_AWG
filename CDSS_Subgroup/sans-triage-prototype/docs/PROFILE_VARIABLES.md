@@ -15,7 +15,7 @@ Sources for every number: `sans_cdss/parameters.py` / `outputs/parameter_provena
 | `cup_volume_mm3` | mm³ | gamma, mean 0.167 | indirectly (smaller → more swelling) |
 | `risk_alleles` | 0–4 | MTRR 66 + SHMT1 1420 | indirectly (small effect) |
 | `dtrt_peak_true` | µm | −10 + lognormal(susceptibility) | drives ΔTRT |
-| `tau_days` | d | ~25, varies by person | drives ΔTRT timing |
+| `tau_days` | d | ~35, varies by person | drives ΔTRT timing |
 | `folds` | bool | 24% if ODE, else 5% | via exams |
 | `folds_onset` | FD | U(30, 150) | via exams |
 | `macular_folds` | bool | 67% of folds | via exams |

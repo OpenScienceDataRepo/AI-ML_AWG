@@ -21,8 +21,10 @@ def validate_generator(astronauts, sessions):
         tuple[pandas.DataFrame, pandas.DataFrame, pandas.DataFrame]:
         (prevalence table, time-course table, cup-volume table). Each row
         has the synthetic value next to the published one and its source.
-        Prevalences were tuned (calibration check); the Carter 2026
-        time-course rows were not (independent check).
+        Prevalences and the Carter 2026 29-55 um progression row were
+        tuned (calibration checks); the other progression rows, FD10/FD150
+        means and the FD30-FD150 correlation were not (independent
+        checks).
     """
     # 1) prevalence (tuned -> confirms calibration only)
     worst = sessions.groupby("astronaut_id").agg(
@@ -53,7 +55,8 @@ def validate_generator(astronauts, sessions):
         columns=["finding", "synthetic", "published", "source"],
     )
 
-    # 2) time course (Carter rows NOT tuned -> independent check)
+    # 2) time course: only the 29-55 um progression row was tuned (v0.3);
+    # other rows, means and correlation -> independent checks
     by_day = sessions.pivot_table(
         index="astronaut_id", columns="flight_day", values="dtrt_obs"
     )

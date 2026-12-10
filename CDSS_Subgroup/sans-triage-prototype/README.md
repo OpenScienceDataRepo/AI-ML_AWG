@@ -1,4 +1,4 @@
-# SANS triage prototype (v0.1)
+# SANS triage prototype (v0.3)
 
 Synthetic astronaut cohort + rule-based SANS triage for the OSDR AI/ML AWG CDSS subgroup.
 Synthetic data only. Not clinical guidance.
@@ -29,13 +29,16 @@ outputs/                  data, figures, provenance table
 ```
 
 **Results (n = 2,000, seed 0)**
-* Tiers: 18% / 43% / 36% / 3% (Tier 0 / 1 / 2 / 3).
-* Prevalences within ~1 point of published (tuned).
-* FD30 vs FD150 ΔTRT correlation 0.90 vs 0.89 published (Carter 2026, not tuned).
-* ~15% of exams change tier on re-measurement, mostly near 20 µm.
+* Tiers: 19% / 42% / 36% / 3% (Tier 0 / 1 / 2 / 3).
+* Prevalences within ~1.5 points of published (tuned).
+* FD30 -> FD150 progression from 29-55 µm matches Carter 2026 (rise time tuned
+  to this one rate in v0.3; see Changelog). Not tuned: progression from < 20 µm
+  ~0.9% vs 2% (1-15%), from 20-55 µm 35% vs 34%.
+* FD30 vs FD150 ΔTRT correlation 0.88 vs 0.89 (0.80-0.94) published (not tuned).
+* ~14% of exams change tier on re-measurement, mostly near 20 µm.
 
 **Sources and assumptions**
-* 55 parameters: 21 taken directly from papers, 11 calculated from them, 23 assumptions.
+* 55 parameters: 21 taken directly from papers, 12 calculated from them, 22 assumptions.
 * Every value, its source and kind: `sans_cdss/parameters.py` (also `outputs/parameter_provenance.csv`).
 * Full citations + DOIs (12 papers): `docs/REFERENCES.md`.
 * Least-supported assumptions (no published value; placeholders for clinician review):
@@ -64,3 +67,14 @@ outputs/                  data, figures, provenance table
 **Contact**
 Vishnu Avanthsa, Vishnu.avanthsa@rockets.utoledo.edu (or the CDSS subgroup forum).
 Author: Vishnu Avanthsa. AI-assisted review/readability edits; logic is the author's, parameters cited where applicable
+
+**Changelog**
+* v0.3: ΔTRT rise time constant 25 -> 35 days (median), with the plateau
+  distribution re-solved to keep prevalence targets. v0.2 reached ~70% of
+  the plateau by FD30, so astronauts below 20 µm at FD30 almost never
+  progressed (0.2% vs 2%, 95% CI 1-15%, Carter 2026). Rule, set before
+  re-running: choose the rise time (5-day grid) whose progression from
+  29-55 µm at FD30 is closest to Carter's 58%; all other Carter rates,
+  FD10/FD150 means and the FD30-FD150 correlation stay as checks.
+* v0.2: code style per review of #8: docstrings, descriptive names,
+  imports at top, PEP 8 / flake8.

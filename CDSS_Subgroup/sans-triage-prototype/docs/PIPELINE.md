@@ -29,11 +29,13 @@ FD30 flag (Carter 2026): ΔTRT > 29 µm → progression risk; < 20 µm → low r
 
 ## Limitations
 * Small source cohorts (n = 11–43); reproduces averages, not individuals.
-* 23/55 parameters assumed (see `outputs/parameter_provenance.csv`).
+* 22/55 parameters assumed (see `outputs/parameter_provenance.csv`).
+* Rise time tuned to one Carter 2026 progression rate (29-55 µm at FD30);
+  progression from < 20 µm stays slightly low (~0.9% vs 2%, 1-15%).
 * In-flight only, one eye, no MRI or history.
 * Absolute thresholds only, no rate of change yet.
 * Frisén grader disagreement not simulated.
-* Late progression low vs Carter 2026; cup effect weaker than Pardon 2022.
+* Optic cup protection weaker than Pardon 2022a.
 
 ## Reuse for another condition
 Swap `parameters.py`, the sign model in `generator.py`, and the rules in `triage.py`. Evaluation and vignettes stay the same.
